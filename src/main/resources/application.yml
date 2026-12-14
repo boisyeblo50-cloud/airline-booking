@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: airline-booking
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/airline_booking}
+    username: ${DB_USERNAME:airline_app}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+server:
+  port: 8080
