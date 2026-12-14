@@ -1,16 +1,18 @@
-spring:
+spring:                       # Konfigurasi Spring
   application:
-    name: airline-booking
-  datasource:
+    name: airline-booking     # Nama aplikasi, tampil di log
+  datasource:                 # Koneksi PostgreSQL
     url: ${DB_URL:jdbc:postgresql://localhost:5432/airline_booking}
     username: ${DB_USERNAME:airline_app}
-    password: ${DB_PASSWORD}
+    password: ${DB_PASSWORD}  # Diambil dari Run Configurations > Environment
   jpa:
-    open-in-view: false
+    open-in-view: false       # Query hanya di dalam transaksi service
     hibernate:
-      ddl-auto: validate
+      ddl-auto: validate      # Hibernate hanya memeriksa, Flyway yang mengubah tabel
+
 server:
   port: 8080
-	logging:
-	pattern:
-	  correlation: "[%X{correlationId:-}] "
+
+logging:                      # Sejajar dengan spring dan server
+  pattern:
+    correlation: "[%X{correlationId:-}] "  # Dibaca dari MDC milik CorrelationIdFilter
