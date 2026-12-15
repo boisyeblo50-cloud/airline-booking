@@ -17,7 +17,8 @@ class LoginServiceTest {
 
     private final UserRepository users = mock(UserRepository.class);
     private final LoginService service = new LoginService(
-            users, mock(PasswordEncoder.class), mock(TokenService.class));
+            users, mock(PasswordEncoder.class), mock(TokenService.class),
+            mock(RefreshTokenService.class)); // argumen ke-4
     private final LoginRequest request = new LoginRequest("budi@example.com", "salah");
 
     @Test
