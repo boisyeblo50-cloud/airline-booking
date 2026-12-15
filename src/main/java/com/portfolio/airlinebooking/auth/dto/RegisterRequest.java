@@ -1,4 +1,4 @@
-package com.portfolio.airlinebooking.auth;
+package com.portfolio.airlinebooking.auth.dto;
 
 import jakarta.validation.constraints.*;
 

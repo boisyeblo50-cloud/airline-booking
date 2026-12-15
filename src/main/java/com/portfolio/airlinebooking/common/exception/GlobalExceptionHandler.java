@@ -61,4 +61,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         body.setProperty("errors", errors);
         return handleExceptionInternal(ex, body, headers, status, request); // menambah timestamp
     }
+
+    @ExceptionHandler(UnauthorizedException.class) // 401
+    public ProblemDetail handleUnauthorized(UnauthorizedException ex) {
+        ProblemDetail problem =
+                ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
 }
