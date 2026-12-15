@@ -18,11 +18,14 @@ public class LoginService {
     private final PasswordEncoder encoder;
     private final TokenService tokens;
     private final String dummyHash;
+    private final RefreshTokenService refreshTokens;
 
-    public LoginService(UserRepository users, PasswordEncoder encoder, TokenService tokens) {
+    public LoginService(UserRepository users, PasswordEncoder encoder,
+                        TokenService tokens, RefreshTokenService refreshTokens) {
         this.users = users;
         this.encoder = encoder;
         this.tokens = tokens;
+        this.refreshTokens = refreshTokens;
         this.dummyHash = encoder.encode("dummy-password");
     }
 
@@ -34,7 +37,9 @@ public class LoginService {
         if (user.isEmpty() || !matches) {
             throw new UnauthorizedException("Email atau password salah"); // 401
         }
+        // ganti return di akhir method login()
         return new LoginResponse(tokens.createAccessToken(user.get()),
+                refreshTokens.issue(user.get().getId()),
                 "Bearer", tokens.expiresInSeconds());
     }
 }

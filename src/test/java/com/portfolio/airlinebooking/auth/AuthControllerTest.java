@@ -12,12 +12,14 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import com.portfolio.airlinebooking.auth.service.LoginService;
+import com.portfolio.airlinebooking.auth.service.RefreshTokenService;
 
 @WebMvcTest(AuthController.class) // Hanya lapisan web
 class AuthControllerTest {
 
     @Autowired private MockMvc mockMvc;
     @MockitoBean private RegistrationService service;
+    @MockitoBean private RefreshTokenService refreshTokens; // dibutuhkan AuthController
 
     @Test
     void invalidInputReturns400() throws Exception {
@@ -28,6 +30,7 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.errors.email").exists())
                 .andExpect(jsonPath("$.errors.password").exists())
                 .andExpect(jsonPath("$.errors.fullName").exists());
+
     }
     @MockitoBean private LoginService loginService;
 
