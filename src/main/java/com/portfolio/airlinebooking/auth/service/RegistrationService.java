@@ -1,14 +1,18 @@
-package com.portfolio.airlinebooking.auth;
+package com.portfolio.airlinebooking.auth.service;
 
 import java.util.Locale;
 
+import com.portfolio.airlinebooking.auth.dto.RegisterRequest;
+import com.portfolio.airlinebooking.auth.dto.RegisterResponse;
+import com.portfolio.airlinebooking.user.entity.Role;
+import com.portfolio.airlinebooking.user.entity.User;
+import com.portfolio.airlinebooking.user.repository.UserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.portfolio.airlinebooking.common.exception.ConflictException;
-import com.portfolio.airlinebooking.user.*;
 
 @Service // Tempat business logic
 public class RegistrationService {

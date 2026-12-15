@@ -3,11 +3,13 @@ package com.portfolio.airlinebooking.auth;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
+import com.portfolio.airlinebooking.auth.dto.RegisterRequest;
+import com.portfolio.airlinebooking.auth.service.RegistrationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.portfolio.airlinebooking.common.exception.ConflictException;
-import com.portfolio.airlinebooking.user.UserRepository;
+import com.portfolio.airlinebooking.user.repository.UserRepository;
 
 class RegistrationServiceTest {
 

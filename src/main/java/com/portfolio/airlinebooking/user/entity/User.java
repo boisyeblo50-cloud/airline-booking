@@ -1,4 +1,4 @@
-package com.portfolio.airlinebooking.user;
+package com.portfolio.airlinebooking.user.entity;
 
 import java.time.Instant;
 import java.util.UUID;
