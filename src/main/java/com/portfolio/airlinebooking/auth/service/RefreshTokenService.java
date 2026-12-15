@@ -65,6 +65,13 @@ public class RefreshTokenService {
                 "Bearer", tokens.expiresInSeconds());
     }
 
+    @Transactional // Wajib: query update butuh transaksi
+    public void logout(String rawToken) {
+        // Token tidak dikenal diabaikan, tanpa error, agar tidak membocorkan informasi
+        repository.findByTokenHash(hash(rawToken))
+                .ifPresent(token -> repository.revokeFamily(token.getFamilyId(), Instant.now()));
+    }
+
     private String create(UUID userId, UUID familyId) {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);

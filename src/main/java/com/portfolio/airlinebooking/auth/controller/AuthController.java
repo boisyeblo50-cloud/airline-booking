@@ -31,6 +31,7 @@ public class AuthController {
     @ResponseStatus(HttpStatus.CREATED)
     public RegisterResponse register(@Valid @RequestBody RegisterRequest request) {
         return registration.register(request);
+
     }
 
     @PostMapping("/login")
@@ -41,5 +42,10 @@ public class AuthController {
     @PostMapping("/refresh") // Tukar refresh token dengan token baru
     public LoginResponse refresh(@Valid @RequestBody RefreshRequest request) {
         return refreshTokens.rotate(request.refreshToken());
+    }
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT) // 204, tanpa body
+    public void logout(@Valid @RequestBody RefreshRequest request) {
+        refreshTokens.logout(request.refreshToken());
     }
 }
