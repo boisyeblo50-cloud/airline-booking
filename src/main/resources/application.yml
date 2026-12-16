@@ -13,17 +13,23 @@ spring:
 server:
   port: 8080
 
-logging:      # Harus di tepi kiri, bukan di bawah server
+logging:
   pattern:
     correlation: "[%X{correlationId:-}] "
 
-springdoc:    # Juga di tepi kiri
+springdoc:
   api-docs:
     enabled: ${API_DOCS_ENABLED:true}
   swagger-ui:
     enabled: ${API_DOCS_ENABLED:true}
+
 app:
   security:
     jwt:
-      secret: ${JWT_SECRET}  # Kunci rahasia, jangan ditulis di Git
-      ttl: 15m               # Umur access token
+      secret: ${JWT_SECRET}
+      ttl: 15m
+  bootstrap:
+    admin:
+      email: ${BOOTSTRAP_ADMIN_EMAIL:}
+      password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+      full-name: ${BOOTSTRAP_ADMIN_NAME:Super Admin}
