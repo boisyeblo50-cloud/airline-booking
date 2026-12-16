@@ -10,6 +10,9 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import com.portfolio.airlinebooking.airport.dto.AirportResponse;
 import com.portfolio.airlinebooking.airport.dto.CreateAirportRequest;
 import com.portfolio.airlinebooking.airport.service.AirportService;
+import com.portfolio.airlinebooking.airport.dto.AirportSearchCriteria;
+import com.portfolio.airlinebooking.airport.entity.AirportStatus;
+import com.portfolio.airlinebooking.common.dto.PageResponse;
 
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -39,5 +42,19 @@ public class AirportController {
     public AirportResponse getById(@PathVariable UUID id) {
         // id yang bukan UUID gagal dikonversi dan otomatis menjadi 400
         return service.getById(id);
+    }
+
+    @GetMapping
+    // Semua user yang login boleh melihat daftar (SecurityConfig sudah mewajibkan token)
+    public PageResponse<AirportResponse> list(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) AirportStatus status,
+            @RequestParam(required = false) String countryCode,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "iataCode") String sortBy,
+            @RequestParam(defaultValue = "asc") String direction) {
+        return service.search(new AirportSearchCriteria(
+                q, status, countryCode, page, size, sortBy, direction));
     }
 }

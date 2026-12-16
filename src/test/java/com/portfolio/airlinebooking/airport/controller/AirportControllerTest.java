@@ -4,6 +4,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.portfolio.airlinebooking.airport.dto.AirportResponse;
+import com.portfolio.airlinebooking.airport.dto.AirportSearchCriteria;
+import com.portfolio.airlinebooking.common.dto.PageResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -19,6 +22,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.portfolio.airlinebooking.common.exception.ResourceNotFoundException;
 import com.portfolio.airlinebooking.airport.service.AirportService;
+
+import java.util.List;
 import java.util.UUID;
 
 @WebMvcTest(AirportController.class)
@@ -55,5 +60,24 @@ class AirportControllerTest {
         mockMvc.perform(get("/api/v1/airports/" + UUID.randomUUID()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Bandara tidak ditemukan"));
+    }
+
+    @Test
+    void listReturnsPageStructure() throws Exception {
+        when(service.search(any(AirportSearchCriteria.class)))
+                .thenReturn(new PageResponse<AirportResponse>(List.of(), 0, 20, 0, 0));
+
+        mockMvc.perform(get("/api/v1/airports"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.content").isArray());
+    }
+
+    @Test // nilai "abc" tidak boleh dipantulkan
+    void invalidSizeReturnsGenericMessage() throws Exception {
+        mockMvc.perform(get("/api/v1/airports").param("size", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Parameter 'size' tidak valid"));
     }
 }

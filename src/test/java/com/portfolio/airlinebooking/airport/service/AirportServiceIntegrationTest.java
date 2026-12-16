@@ -16,6 +16,8 @@ import com.portfolio.airlinebooking.airport.repository.AirportRepository;
 import com.portfolio.airlinebooking.common.exception.ConflictException;
 import com.portfolio.airlinebooking.support.AbstractIntegrationTest;
 import com.portfolio.airlinebooking.common.exception.ResourceNotFoundException;
+import com.portfolio.airlinebooking.airport.dto.AirportSearchCriteria;
+import java.util.List;
 import java.util.UUID;
 
 // Menguji pembuatan bandara terhadap PostgreSQL sungguhan.
@@ -87,5 +89,77 @@ class AirportServiceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void getByIdThrowsWhenMissing() {
         assertThrows(ResourceNotFoundException.class, () -> service.getById(UUID.randomUUID()));
+    }
+
+    private static String marker() {
+        return "Zq" + randomLetters(8); // penanda unik supaya hasil tidak tercampur test lain
+    }
+
+    private CreateAirportRequest named(String name, AirportStatus status) {
+        return new CreateAirportRequest(randomLetters(3), null, name, "Kota Uji", "ID",
+                "Asia/Jayapura", status);
+    }
+
+    private AirportSearchCriteria find(String q, AirportStatus status, int page, int size,
+                                       String sortBy, String direction) {
+        return new AirportSearchCriteria(q, status, null, page, size, sortBy, direction);
+    }
+
+    @Test
+    void searchIsCaseInsensitive() {
+        String marker = marker();
+        service.create(named(marker + "-A", null));
+
+        assertEquals(1, service.search(find(marker.toLowerCase(), null, 0, 20, "name", "asc")).totalElements());
+        assertEquals(1, service.search(find(marker.toUpperCase(), null, 0, 20, "name", "asc")).totalElements());
+    }
+
+    @Test // % dan _ dianggap huruf biasa, bukan wildcard
+    void wildcardCharactersAreLiterals() {
+        service.create(named(marker() + "-A", null));
+
+        assertEquals(0, service.search(find("%", null, 0, 20, "name", "asc")).totalElements());
+        assertEquals(0, service.search(find("_", null, 0, 20, "name", "asc")).totalElements());
+    }
+
+    @Test
+    void filtersByStatus() {
+        String marker = marker();
+        service.create(named(marker + "-A", AirportStatus.ACTIVE));
+        service.create(named(marker + "-B", AirportStatus.INACTIVE));
+
+        var inactive = service.search(find(marker, AirportStatus.INACTIVE, 0, 20, "name", "asc"));
+
+        assertEquals(1, inactive.totalElements());
+        assertEquals(marker + "-B", inactive.content().get(0).name());
+    }
+
+    @Test
+    void sortsByNameDescending() {
+        String marker = marker();
+        service.create(named(marker + "-B", null));
+        service.create(named(marker + "-A", null));
+        service.create(named(marker + "-C", null));
+
+        var page = service.search(find(marker, null, 0, 20, "name", "desc"));
+
+        assertEquals(List.of(marker + "-C", marker + "-B", marker + "-A"),
+                page.content().stream().map(AirportResponse::name).toList());
+    }
+
+    @Test
+    void paginatesResults() {
+        String marker = marker();
+        for (String suffix : List.of("-A", "-B", "-C")) {
+            service.create(named(marker + suffix, null));
+        }
+
+        var first = service.search(find(marker, null, 0, 2, "name", "asc"));
+        var second = service.search(find(marker, null, 1, 2, "name", "asc"));
+
+        assertEquals(3, first.totalElements());
+        assertEquals(2, first.totalPages());
+        assertEquals(2, first.content().size());
+        assertEquals(1, second.content().size());
     }
 }
