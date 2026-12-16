@@ -12,6 +12,7 @@ import com.portfolio.airlinebooking.airport.dto.CreateAirportRequest;
 import com.portfolio.airlinebooking.airport.service.AirportService;
 
 import jakarta.validation.Valid;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/airports")
@@ -31,5 +32,12 @@ public class AirportController {
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}").buildAndExpand(created.id()).toUri();
         return ResponseEntity.created(location).body(created);
+    }
+
+    @GetMapping("/{id}")
+    // Tanpa @PreAuthorize: SecurityConfig sudah mewajibkan token, dan semua role boleh membaca.
+    public AirportResponse getById(@PathVariable UUID id) {
+        // id yang bukan UUID gagal dikonversi dan otomatis menjadi 400
+        return service.getById(id);
     }
 }

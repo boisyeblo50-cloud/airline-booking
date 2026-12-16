@@ -15,6 +15,8 @@ import com.portfolio.airlinebooking.airport.entity.AirportStatus;
 import com.portfolio.airlinebooking.airport.repository.AirportRepository;
 import com.portfolio.airlinebooking.common.exception.ConflictException;
 import com.portfolio.airlinebooking.support.AbstractIntegrationTest;
+import com.portfolio.airlinebooking.common.exception.ResourceNotFoundException;
+import java.util.UUID;
 
 // Menguji pembuatan bandara terhadap PostgreSQL sungguhan.
 class AirportServiceIntegrationTest extends AbstractIntegrationTest {
@@ -68,5 +70,22 @@ class AirportServiceIntegrationTest extends AbstractIntegrationTest {
         Airport invalid = new Airport("abc", null, "X", "Y", "ID", "Asia/Jakarta", AirportStatus.ACTIVE);
 
         assertThrows(DataIntegrityViolationException.class, () -> airports.saveAndFlush(invalid));
+    }
+
+    @Test // data yang dibuat bisa dibaca kembali dari PostgreSQL
+    void getByIdReturnsStoredAirport() {
+        String iata = randomLetters(3);
+        AirportResponse created = service.create(request(iata, null));
+
+        AirportResponse found = service.getById(created.id());
+
+        assertEquals(created.id(), found.id());
+        assertEquals(iata, found.iataCode());
+        assertEquals("Bandara Uji", found.name());
+    }
+
+    @Test
+    void getByIdThrowsWhenMissing() {
+        assertThrows(ResourceNotFoundException.class, () -> service.getById(UUID.randomUUID()));
     }
 }

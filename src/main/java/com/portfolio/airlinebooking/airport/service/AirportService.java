@@ -13,6 +13,9 @@ import com.portfolio.airlinebooking.airport.entity.AirportStatus;
 import com.portfolio.airlinebooking.airport.repository.AirportRepository;
 import com.portfolio.airlinebooking.common.exception.ConflictException;
 
+import java.util.UUID;
+import com.portfolio.airlinebooking.common.exception.ResourceNotFoundException;
+
 @Service // tempat aturan bisnis
 public class AirportService {
 
@@ -46,5 +49,13 @@ public class AirportService {
             // Dua request bersamaan bisa lolos pemeriksaan di atas; UNIQUE di database menahannya
             throw new ConflictException("Kode IATA atau ICAO sudah terdaftar");
         }
+    }
+
+    @Transactional(readOnly = true) // hanya membaca
+    public AirportResponse getById(UUID id) {
+        // Pesan tidak menyertakan input pengguna, supaya tidak memantulkan data yang dikirim
+        return airports.findById(id)
+                .map(AirportResponse::from)
+                .orElseThrow(() -> new ResourceNotFoundException("Bandara tidak ditemukan"));
     }
 }
