@@ -17,6 +17,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.beans.TypeMismatchException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
@@ -92,5 +93,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setProperty("timestamp", Instant.now());
         return problem;
+    }
+
+    @Override // 400: parameter bertipe salah (contoh size=abc). Nilai input tidak ditampilkan kembali.
+    protected ResponseEntity<Object> handleTypeMismatch(TypeMismatchException ex,
+                                                        HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        ProblemDetail body = createProblemDetail(ex, status,
+                "Parameter '" + ex.getPropertyName() + "' tidak valid", null, null, request);
+        return handleExceptionInternal(ex, body, headers, status, request); // menambah timestamp
     }
 }

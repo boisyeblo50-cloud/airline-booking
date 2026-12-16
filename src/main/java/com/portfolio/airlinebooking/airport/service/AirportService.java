@@ -12,6 +12,14 @@ import com.portfolio.airlinebooking.airport.entity.Airport;
 import com.portfolio.airlinebooking.airport.entity.AirportStatus;
 import com.portfolio.airlinebooking.airport.repository.AirportRepository;
 import com.portfolio.airlinebooking.common.exception.ConflictException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+
+import com.portfolio.airlinebooking.airport.dto.AirportSearchCriteria;
+import com.portfolio.airlinebooking.airport.repository.AirportSpecifications;
+import com.portfolio.airlinebooking.common.dto.PageResponse;
 
 import java.util.UUID;
 import com.portfolio.airlinebooking.common.exception.ResourceNotFoundException;
@@ -58,4 +66,44 @@ public class AirportService {
                 .map(AirportResponse::from)
                 .orElseThrow(() -> new ResourceNotFoundException("Bandara tidak ditemukan"));
     }
+    private static final int MAX_SIZE = 100;
+    private static final int MAX_QUERY_LENGTH = 100;
+    private static final java.util.Set<String> SORTABLE =
+            java.util.Set.of("iataCode", "name", "city", "createdAt");
+
+    @Transactional(readOnly = true)
+    public PageResponse<AirportResponse> search(AirportSearchCriteria c) {
+        String q = (c.q() == null || c.q().isBlank()) ? null : c.q().trim();
+        if (q != null && q.length() > MAX_QUERY_LENGTH) {
+            throw new IllegalArgumentException("Kata pencarian maksimal " + MAX_QUERY_LENGTH + " karakter");
+        }
+        String country = null;
+        if (c.countryCode() != null && !c.countryCode().isBlank()) {
+            country = c.countryCode().trim().toUpperCase(Locale.ROOT);
+            if (!country.matches("^[A-Z]{2}$")) {
+                throw new IllegalArgumentException("countryCode harus 2 huruf");
+            }
+        }
+        // Daftar putih: nama kolom dari client tidak pernah dipakai langsung
+        String sortBy = (c.sortBy() == null || c.sortBy().isBlank()) ? "iataCode" : c.sortBy();
+        if (!SORTABLE.contains(sortBy)) {
+            throw new IllegalArgumentException("sortBy tidak didukung");
+        }
+        String dir = (c.direction() == null || c.direction().isBlank())
+                ? "asc" : c.direction().toLowerCase(Locale.ROOT);
+        Sort.Direction direction = switch (dir) {
+            case "asc" -> Sort.Direction.ASC;
+            case "desc" -> Sort.Direction.DESC;
+            default -> throw new IllegalArgumentException("direction harus asc atau desc");
+        };
+        // id sebagai pembeda kedua agar urutan stabil antar halaman
+        Sort sort = Sort.by(direction, sortBy).and(Sort.by(Sort.Direction.ASC, "id"));
+        Pageable pageable = PageRequest.of(Math.max(c.page(), 0),
+                Math.min(Math.max(c.size(), 1), MAX_SIZE), sort);
+
+        Page<Airport> result = airports.findAll(
+                AirportSpecifications.matching(q, c.status(), country), pageable);
+        return PageResponse.from(result.map(AirportResponse::from));
+    }
 }
+
