@@ -85,4 +85,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setProperty("timestamp", Instant.now());
         return problem;
     }
+    
+    @ExceptionHandler(ResourceNotFoundException.class) // 404
+    public ProblemDetail handleNotFound(ResourceNotFoundException ex) {
+        ProblemDetail problem =
+                ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
 }

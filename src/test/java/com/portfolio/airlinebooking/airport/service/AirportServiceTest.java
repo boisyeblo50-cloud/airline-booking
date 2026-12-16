@@ -7,12 +7,14 @@ import static org.mockito.Mockito.*;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-
+import java.util.Optional;
+import java.util.UUID;
 import com.portfolio.airlinebooking.airport.dto.CreateAirportRequest;
 import com.portfolio.airlinebooking.airport.entity.Airport;
 import com.portfolio.airlinebooking.airport.entity.AirportStatus;
 import com.portfolio.airlinebooking.airport.repository.AirportRepository;
 import com.portfolio.airlinebooking.common.exception.ConflictException;
+import com.portfolio.airlinebooking.common.exception.ResourceNotFoundException;
 
 class AirportServiceTest {
 
@@ -62,5 +64,24 @@ class AirportServiceTest {
         service.create(request("soq", null));
 
         verify(repo, never()).existsByIcaoCode(anyString());
+    }
+
+    @Test // data ada: dipetakan ke respons
+    void getByIdReturnsMappedAirport() {
+        UUID id = UUID.randomUUID();
+        when(repo.findById(id)).thenReturn(Optional.of(new Airport("SOQ", "WASS",
+                "Domine Eduard Osok", "Sorong", "ID", "Asia/Jayapura", AirportStatus.ACTIVE)));
+
+        var response = service.getById(id);
+
+        assertEquals("SOQ", response.iataCode());
+        assertEquals("Sorong", response.city());
+    }
+
+    @Test // data tidak ada: ResourceNotFoundException
+    void getByIdThrowsWhenMissing() {
+        when(repo.findById(any(UUID.class))).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.getById(UUID.randomUUID()));
     }
 }
