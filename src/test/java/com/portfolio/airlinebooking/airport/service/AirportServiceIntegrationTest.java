@@ -4,21 +4,29 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.concurrent.ThreadLocalRandom;
 
+import com.portfolio.airlinebooking.airport.dto.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
-
-import com.portfolio.airlinebooking.airport.dto.AirportResponse;
-import com.portfolio.airlinebooking.airport.dto.CreateAirportRequest;
 import com.portfolio.airlinebooking.airport.entity.Airport;
 import com.portfolio.airlinebooking.airport.entity.AirportStatus;
 import com.portfolio.airlinebooking.airport.repository.AirportRepository;
 import com.portfolio.airlinebooking.common.exception.ConflictException;
 import com.portfolio.airlinebooking.support.AbstractIntegrationTest;
 import com.portfolio.airlinebooking.common.exception.ResourceNotFoundException;
-import com.portfolio.airlinebooking.airport.dto.AirportSearchCriteria;
+import com.portfolio.airlinebooking.airport.dto.ChangeAirportStatusRequest;
 import java.util.List;
 import java.util.UUID;
+import java.util.ArrayList;
+
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import org.springframework.dao.OptimisticLockingFailureException;
 
 // Menguji pembuatan bandara terhadap PostgreSQL sungguhan.
 class AirportServiceIntegrationTest extends AbstractIntegrationTest {
@@ -161,5 +169,112 @@ class AirportServiceIntegrationTest extends AbstractIntegrationTest {
         assertEquals(2, first.totalPages());
         assertEquals(2, first.content().size());
         assertEquals(1, second.content().size());
+    }
+
+    private UpdateAirportRequest updateRequest(String icao, String name, Long version) {
+        return new UpdateAirportRequest(icao, name, "Kota Baru", "id", "Asia/Makassar", version);
+    }
+
+    @Test // perubahan tersimpan di PostgreSQL, version naik, IATA tetap
+    void updatePersistsChangesAndIncrementsVersion() {
+        String iata = randomLetters(3);
+        AirportResponse created = service.create(request(iata, null));
+
+        AirportResponse updated = service.update(created.id(),
+                updateRequest(null, "Nama Setelah Diubah", created.version()));
+
+        assertEquals("Nama Setelah Diubah", updated.name());
+        assertEquals(created.version() + 1, updated.version());
+        assertEquals(iata, updated.iataCode());
+        assertEquals("Nama Setelah Diubah", service.getById(created.id()).name());
+    }
+
+    @Test // versi lama ditolak setelah data berubah
+    void staleVersionIsRejected() {
+        AirportResponse created = service.create(request(randomLetters(3), null));
+        service.update(created.id(), updateRequest(null, "Perubahan Pertama", created.version()));
+
+        assertThrows(ConflictException.class,
+                () -> service.update(created.id(), updateRequest(null, "Perubahan Kedua", created.version())));
+    }
+
+    @Test // ICAO unik antar bandara
+    void icaoCannotBeTakenFromAnotherAirport() {
+        String icao = randomLetters(4);
+        service.create(request(randomLetters(3), icao));
+        AirportResponse other = service.create(request(randomLetters(3), null));
+
+        assertThrows(ConflictException.class,
+                () -> service.update(other.id(), updateRequest(icao, "Nama Lain", other.version())));
+    }
+
+    @Test // dua penyunting bersamaan dengan version sama: hanya satu yang menang
+    void concurrentUpdatesAllowOnlyOneWinner() throws Exception {
+        AirportResponse created = service.create(request(randomLetters(3), null));
+        int threads = 2;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch go = new CountDownLatch(1);
+        List<Future<Boolean>> results = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            String name = "Penyunting-" + i;
+            Callable<Boolean> task = () -> {
+                ready.countDown();
+                go.await(); // keduanya dilepas bersamaan
+                try {
+                    service.update(created.id(), updateRequest(null, name, created.version()));
+                    return true;
+                } catch (ConflictException | OptimisticLockingFailureException ex) {
+                    return false; // kalah
+                }
+            };
+            results.add(pool.submit(task));
+        }
+        ready.await();
+        go.countDown();
+        int winners = 0;
+        for (Future<Boolean> result : results) {
+            if (result.get(30, TimeUnit.SECONDS)) {
+                winners++;
+            }
+        }
+        pool.shutdown();
+
+        assertEquals(1, winners);
+    }
+
+    // ---------- changeStatus ----------
+
+    @Test // status tersimpan di PostgreSQL, version naik, data lain tetap
+    void changeStatusPersistsAndIncrementsVersion() {
+        AirportResponse created = service.create(request(randomLetters(3), null));
+
+        AirportResponse inactive = service.changeStatus(created.id(),
+                new ChangeAirportStatusRequest(AirportStatus.INACTIVE, created.version()));
+
+        assertEquals(AirportStatus.INACTIVE, inactive.status());
+        assertEquals(created.version() + 1, inactive.version());
+        assertEquals("Bandara Uji", inactive.name());
+        assertEquals(AirportStatus.INACTIVE, service.getById(created.id()).status());
+    }
+
+    @Test // versi lama ditolak setelah status berubah
+    void changeStatusWithStaleVersionIsRejected() {
+        AirportResponse created = service.create(request(randomLetters(3), null));
+        service.changeStatus(created.id(),
+                new ChangeAirportStatusRequest(AirportStatus.INACTIVE, created.version()));
+
+        assertThrows(ConflictException.class, () -> service.changeStatus(created.id(),
+                new ChangeAirportStatusRequest(AirportStatus.ACTIVE, created.version())));
+    }
+
+    @Test // status sama: baris tidak berubah, jadi version tetap
+    void changeStatusToSameValueKeepsVersion() {
+        AirportResponse created = service.create(request(randomLetters(3), null)); // ACTIVE
+
+        AirportResponse same = service.changeStatus(created.id(),
+                new ChangeAirportStatusRequest(AirportStatus.ACTIVE, created.version()));
+
+        assertEquals(created.version(), same.version());
     }
 }

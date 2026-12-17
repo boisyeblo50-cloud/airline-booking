@@ -19,10 +19,15 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import com.portfolio.airlinebooking.airport.dto.ChangeAirportStatusRequest;
 
 import com.portfolio.airlinebooking.common.exception.ResourceNotFoundException;
 import com.portfolio.airlinebooking.airport.service.AirportService;
-
+import com.portfolio.airlinebooking.airport.dto.UpdateAirportRequest;
+import org.mockito.junit.jupiter.MockitoExtension;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import com.portfolio.airlinebooking.airport.dto.ChangeAirportStatusRequest;
 import java.util.List;
 import java.util.UUID;
 
@@ -79,5 +84,58 @@ class AirportControllerTest {
         mockMvc.perform(get("/api/v1/airports").param("size", "abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Parameter 'size' tidak valid"));
+    }
+
+    @Test // semua kesalahan sekaligus, termasuk version yang wajib
+    void updateWithInvalidBodyReturns400() throws Exception {
+        String body = "{\"name\":\"\",\"city\":\"Sorong\",\"countryCode\":\"IDN\",\"timeZone\":\"WIT\"}";
+
+        mockMvc.perform(put("/api/v1/airports/" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.name").exists())
+                .andExpect(jsonPath("$.errors.countryCode").exists())
+                .andExpect(jsonPath("$.errors.timeZone").exists())
+                .andExpect(jsonPath("$.errors.version").exists());
+    }
+
+    @Test
+    void updateUnknownAirportReturns404() throws Exception {
+        when(service.update(any(UUID.class), any(UpdateAirportRequest.class)))
+                .thenThrow(new ResourceNotFoundException("Bandara tidak ditemukan"));
+        String body = "{\"name\":\"X\",\"city\":\"Y\",\"countryCode\":\"ID\","
+                + "\"timeZone\":\"Asia/Jayapura\",\"version\":0}";
+
+        mockMvc.perform(put("/api/v1/airports/" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNotFound());
+    }
+    @Test // nilai status di luar ACTIVE dan INACTIVE
+    void patchStatusWithInvalidValueReturns400() throws Exception {
+        mockMvc.perform(patch("/api/v1/airports/" + UUID.randomUUID() + "/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"BOS\",\"version\":0}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test // status dan version wajib diisi
+    void patchStatusWithMissingFieldsReturns400() throws Exception {
+        mockMvc.perform(patch("/api/v1/airports/" + UUID.randomUUID() + "/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.status").exists())
+                .andExpect(jsonPath("$.errors.version").exists());
+    }
+
+    @Test
+    void patchStatusUnknownAirportReturns404() throws Exception {
+        when(service.changeStatus(any(UUID.class), any(ChangeAirportStatusRequest.class)))
+                .thenThrow(new ResourceNotFoundException("Bandara tidak ditemukan"));
+
+        mockMvc.perform(patch("/api/v1/airports/" + UUID.randomUUID() + "/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"INACTIVE\",\"version\":0}"))
+                .andExpect(status().isNotFound());
     }
 }

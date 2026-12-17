@@ -64,6 +64,20 @@ public class Airport {
         this.updatedAt = Instant.now();
     }
 
+    // Mengubah data yang boleh diubah. iataCode dan status sengaja tidak termasuk.
+    public void update(String icaoCode, String name, String city, String countryCode, String timeZone) {
+        this.icaoCode = icaoCode;
+        this.name = name;
+        this.city = city;
+        this.countryCode = countryCode;
+        this.timeZone = timeZone;
+    }
+
+    // Mengubah status saja. Data lain tidak tersentuh.
+    public void changeStatus(AirportStatus newStatus) {
+        this.status = newStatus;
+    }
+
     public UUID getId() { return id; }
     public String getIataCode() { return iataCode; }
     public String getIcaoCode() { return icaoCode; }

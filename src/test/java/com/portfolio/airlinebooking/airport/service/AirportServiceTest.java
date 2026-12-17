@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
+import com.portfolio.airlinebooking.airport.dto.ChangeAirportStatusRequest;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import java.util.Optional;
@@ -21,6 +22,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.mockito.ArgumentCaptor;
 import com.portfolio.airlinebooking.airport.dto.AirportSearchCriteria;
+import org.springframework.test.util.ReflectionTestUtils;
+import com.portfolio.airlinebooking.airport.dto.UpdateAirportRequest;
 
 class AirportServiceTest {
 
@@ -126,5 +129,115 @@ class AirportServiceTest {
         assertEquals(100, captor.getValue().getPageSize());
         assertEquals(Sort.Direction.DESC, captor.getValue().getSort().getOrderFor("name").getDirection());
         assertNotNull(captor.getValue().getSort().getOrderFor("id"));
+    }
+
+    // Bandara tersimpan dengan version tertentu (field ini diisi JPA, jadi diatur lewat refleksi)
+    private Airport existing(String icao, Long version) {
+        Airport airport = new Airport("SOQ", icao, "Nama Lama", "Kota Lama", "ID",
+                "Asia/Jayapura", AirportStatus.ACTIVE);
+        ReflectionTestUtils.setField(airport, "version", version);
+        return airport;
+    }
+
+    private UpdateAirportRequest updateRequest(String icao, Long version) {
+        return new UpdateAirportRequest(icao, " Nama Baru ", "Kota Baru", "id", "Asia/Makassar", version);
+    }
+
+    @Test // data berubah, kode dinormalkan, IATA dan status tetap
+    void updateChangesFieldsAndKeepsIataAndStatus() {
+        UUID id = UUID.randomUUID();
+        when(repo.findById(id)).thenReturn(Optional.of(existing(null, 3L)));
+        when(repo.saveAndFlush(any(Airport.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var response = service.update(id, updateRequest("wass", 3L));
+
+        assertEquals("Nama Baru", response.name());
+        assertEquals("WASS", response.icaoCode());
+        assertEquals("ID", response.countryCode());
+        assertEquals("SOQ", response.iataCode());
+        assertEquals(AirportStatus.ACTIVE, response.status());
+    }
+
+    @Test // versi client lebih lama daripada database
+    void updateRejectsStaleVersion() {
+        UUID id = UUID.randomUUID();
+        when(repo.findById(id)).thenReturn(Optional.of(existing(null, 3L)));
+
+        assertThrows(ConflictException.class, () -> service.update(id, updateRequest(null, 2L)));
+        verify(repo, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void updateRejectsUnknownAirport() {
+        when(repo.findById(any(UUID.class))).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> service.update(UUID.randomUUID(), updateRequest(null, 0L)));
+    }
+
+    @Test // ICAO milik bandara lain
+    void updateRejectsIcaoUsedByAnotherAirport() {
+        UUID id = UUID.randomUUID();
+        when(repo.findById(id)).thenReturn(Optional.of(existing("WAAA", 1L)));
+        when(repo.existsByIcaoCode("WASS")).thenReturn(true);
+
+        assertThrows(ConflictException.class, () -> service.update(id, updateRequest("wass", 1L)));
+        verify(repo, never()).saveAndFlush(any());
+    }
+
+    @Test // ICAO milik bandara ini sendiri: tidak perlu dicek ke database
+    void updateAllowsKeepingOwnIcao() {
+        UUID id = UUID.randomUUID();
+        when(repo.findById(id)).thenReturn(Optional.of(existing("WASS", 1L)));
+        when(repo.saveAndFlush(any(Airport.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.update(id, updateRequest("wass", 1L));
+
+        verify(repo, never()).existsByIcaoCode(anyString());
+    }
+
+    // ---------- changeStatus ----------
+
+    @Test
+    void changeStatusDeactivatesAirport() {
+        UUID id = UUID.randomUUID();
+        when(repo.findById(id)).thenReturn(Optional.of(existing("WASS", 2L)));
+        when(repo.saveAndFlush(any(Airport.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var response = service.changeStatus(id,
+                new ChangeAirportStatusRequest(AirportStatus.INACTIVE, 2L));
+
+        assertEquals(AirportStatus.INACTIVE, response.status());
+        assertEquals("Nama Lama", response.name()); // data lain tidak berubah
+    }
+
+    @Test
+    void changeStatusRejectsStaleVersion() {
+        UUID id = UUID.randomUUID();
+        when(repo.findById(id)).thenReturn(Optional.of(existing(null, 3L)));
+
+        assertThrows(ConflictException.class, () -> service.changeStatus(id,
+                new ChangeAirportStatusRequest(AirportStatus.INACTIVE, 2L)));
+        verify(repo, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void changeStatusRejectsUnknownAirport() {
+        when(repo.findById(any(UUID.class))).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.changeStatus(UUID.randomUUID(),
+                new ChangeAirportStatusRequest(AirportStatus.INACTIVE, 0L)));
+    }
+
+    @Test // status yang sama dengan yang tersimpan: tetap sukses
+    void changeStatusToSameValueSucceeds() {
+        UUID id = UUID.randomUUID();
+        when(repo.findById(id)).thenReturn(Optional.of(existing(null, 1L))); // status awal ACTIVE
+        when(repo.saveAndFlush(any(Airport.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var response = service.changeStatus(id,
+                new ChangeAirportStatusRequest(AirportStatus.ACTIVE, 1L));
+
+        assertEquals(AirportStatus.ACTIVE, response.status());
     }
 }
