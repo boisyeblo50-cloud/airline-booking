@@ -26,6 +26,8 @@ import com.portfolio.airlinebooking.airport.dto.ChangeAirportStatusRequest;
 import java.util.UUID;
 import com.portfolio.airlinebooking.common.exception.ResourceNotFoundException;
 
+import java.util.List;
+
 @Service // tempat aturan bisnis
 public class AirportService {
 
@@ -61,20 +63,33 @@ public class AirportService {
         }
     }
 
-    @Transactional(readOnly = true) // hanya membaca
+    @Transactional(readOnly = true) // tanpa pembatasan: untuk pemakaian internal
     public AirportResponse getById(UUID id) {
-        // Pesan tidak menyertakan input pengguna, supaya tidak memantulkan data yang dikirim
+        return getById(id, true);
+    }
+
+    @Transactional(readOnly = true)
+    public AirportResponse getById(UUID id, boolean canSeeInactive) {
+        // Bandara INACTIVE bagi peran terbatas diperlakukan seperti tidak ada (404),
+        // bukan 403, supaya keberadaannya tidak terbongkar.
         return airports.findById(id)
+                .filter(a -> canSeeInactive || a.getStatus() == AirportStatus.ACTIVE)
                 .map(AirportResponse::from)
                 .orElseThrow(() -> new ResourceNotFoundException("Bandara tidak ditemukan"));
     }
+
     private static final int MAX_SIZE = 100;
     private static final int MAX_QUERY_LENGTH = 100;
     private static final java.util.Set<String> SORTABLE =
             java.util.Set.of("iataCode", "name", "city", "createdAt");
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true) // tanpa pembatasan: untuk pemakaian internal
     public PageResponse<AirportResponse> search(AirportSearchCriteria c) {
+        return search(c, true);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<AirportResponse> search(AirportSearchCriteria c, boolean canSeeInactive) {
         String q = (c.q() == null || c.q().isBlank()) ? null : c.q().trim();
         if (q != null && q.length() > MAX_QUERY_LENGTH) {
             throw new IllegalArgumentException("Kata pencarian maksimal " + MAX_QUERY_LENGTH + " karakter");
@@ -86,6 +101,7 @@ public class AirportService {
                 throw new IllegalArgumentException("countryCode harus 2 huruf");
             }
         }
+
         // Daftar putih: nama kolom dari client tidak pernah dipakai langsung
         String sortBy = (c.sortBy() == null || c.sortBy().isBlank()) ? "iataCode" : c.sortBy();
         if (!SORTABLE.contains(sortBy)) {
@@ -102,9 +118,14 @@ public class AirportService {
         Sort sort = Sort.by(direction, sortBy).and(Sort.by(Sort.Direction.ASC, "id"));
         Pageable pageable = PageRequest.of(Math.max(c.page(), 0),
                 Math.min(Math.max(c.size(), 1), MAX_SIZE), sort);
+        // Peran terbatas hanya boleh melihat ACTIVE. Meminta INACTIVE menghasilkan halaman kosong.
+        if (!canSeeInactive && c.status() == AirportStatus.INACTIVE) {
+            return new PageResponse<>(List.of(), pageable.getPageNumber(), pageable.getPageSize(), 0, 0);
+        }
+        AirportStatus status = canSeeInactive ? c.status() : AirportStatus.ACTIVE;
 
         Page<Airport> result = airports.findAll(
-                AirportSpecifications.matching(q, c.status(), country), pageable);
+                AirportSpecifications.matching(q, status, country), pageable);
         return PageResponse.from(result.map(AirportResponse::from));
     }
 

@@ -15,6 +15,8 @@ import com.portfolio.airlinebooking.airport.entity.AirportStatus;
 import com.portfolio.airlinebooking.common.dto.PageResponse;
 import com.portfolio.airlinebooking.airport.dto.UpdateAirportRequest;
 import com.portfolio.airlinebooking.airport.dto.ChangeAirportStatusRequest;
+import org.springframework.security.core.Authentication;
+import com.portfolio.airlinebooking.common.security.CatalogVisibility;
 import jakarta.validation.Valid;
 import java.util.UUID;
 
@@ -39,14 +41,13 @@ public class AirportController {
     }
 
     @GetMapping("/{id}")
-    // Tanpa @PreAuthorize: SecurityConfig sudah mewajibkan token, dan semua role boleh membaca.
-    public AirportResponse getById(@PathVariable UUID id) {
-        // id yang bukan UUID gagal dikonversi dan otomatis menjadi 400
-        return service.getById(id);
+    // Tanpa @PreAuthorize: SecurityConfig mewajibkan token, dan semua peran boleh membaca.
+    // Hak melihat bandara INACTIVE ditentukan oleh peran.
+    public AirportResponse getById(@PathVariable UUID id, Authentication authentication) {
+        return service.getById(id, CatalogVisibility.canSeeInactive(authentication));
     }
 
     @GetMapping
-    // Semua user yang login boleh melihat daftar (SecurityConfig sudah mewajibkan token)
     public PageResponse<AirportResponse> list(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) AirportStatus status,
@@ -54,10 +55,14 @@ public class AirportController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "iataCode") String sortBy,
-            @RequestParam(defaultValue = "asc") String direction) {
+            @RequestParam(defaultValue = "asc") String direction,
+            Authentication authentication) {
         return service.search(new AirportSearchCriteria(
-                q, status, countryCode, page, size, sortBy, direction));
+                        q, status, countryCode, page, size, sortBy, direction),
+                CatalogVisibility.canSeeInactive(authentication));
     }
+
+
 
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','FLIGHT_MANAGER')") // role lain: 403
