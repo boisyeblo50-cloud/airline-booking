@@ -20,7 +20,9 @@ import org.springframework.data.domain.Sort;
 import com.portfolio.airlinebooking.airport.dto.AirportSearchCriteria;
 import com.portfolio.airlinebooking.airport.repository.AirportSpecifications;
 import com.portfolio.airlinebooking.common.dto.PageResponse;
-
+import java.util.Objects;
+import com.portfolio.airlinebooking.airport.dto.UpdateAirportRequest;
+import com.portfolio.airlinebooking.airport.dto.ChangeAirportStatusRequest;
 import java.util.UUID;
 import com.portfolio.airlinebooking.common.exception.ResourceNotFoundException;
 
@@ -104,6 +106,48 @@ public class AirportService {
         Page<Airport> result = airports.findAll(
                 AirportSpecifications.matching(q, c.status(), country), pageable);
         return PageResponse.from(result.map(AirportResponse::from));
+    }
+
+    @Transactional
+    public AirportResponse update(UUID id, UpdateAirportRequest request) {
+        Airport airport = airports.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Bandara tidak ditemukan"));
+
+        // Lapis pertama: versi yang dilihat client harus sama dengan versi di database
+        if (!Objects.equals(airport.getVersion(), request.version())) {
+            throw new ConflictException(
+                    "Data bandara sudah diubah pengguna lain. Muat ulang lalu coba lagi");
+        }
+
+        String icao = request.icaoCode() == null ? null : request.icaoCode().toUpperCase(Locale.ROOT);
+        // ICAO boleh dipakai bandara ini sendiri, tetapi tidak boleh milik bandara lain
+        if (icao != null && !icao.equals(airport.getIcaoCode()) && airports.existsByIcaoCode(icao)) {
+            throw new ConflictException("Kode ICAO sudah terdaftar");
+        }
+
+        airport.update(icao, request.name().trim(), request.city().trim(),
+                request.countryCode().toUpperCase(Locale.ROOT), request.timeZone());
+        try {
+            return AirportResponse.from(airports.saveAndFlush(airport));
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException("Kode ICAO sudah terdaftar"); // dua request bersamaan
+        }
+    }
+
+    @Transactional
+    public AirportResponse changeStatus(UUID id, ChangeAirportStatusRequest request) {
+        Airport airport = airports.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Bandara tidak ditemukan"));
+
+        // Versi yang dilihat client harus sama dengan versi di database
+        if (!Objects.equals(airport.getVersion(), request.version())) {
+            throw new ConflictException(
+                    "Data bandara sudah diubah pengguna lain. Muat ulang lalu coba lagi");
+        }
+
+        // Status yang sama: tidak ada perubahan, Hibernate tidak mengirim UPDATE, version tetap
+        airport.changeStatus(request.status());
+        return AirportResponse.from(airports.saveAndFlush(airport));
     }
 }
 

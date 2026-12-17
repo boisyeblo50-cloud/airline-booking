@@ -13,7 +13,8 @@ import com.portfolio.airlinebooking.airport.service.AirportService;
 import com.portfolio.airlinebooking.airport.dto.AirportSearchCriteria;
 import com.portfolio.airlinebooking.airport.entity.AirportStatus;
 import com.portfolio.airlinebooking.common.dto.PageResponse;
-
+import com.portfolio.airlinebooking.airport.dto.UpdateAirportRequest;
+import com.portfolio.airlinebooking.airport.dto.ChangeAirportStatusRequest;
 import jakarta.validation.Valid;
 import java.util.UUID;
 
@@ -56,5 +57,19 @@ public class AirportController {
             @RequestParam(defaultValue = "asc") String direction) {
         return service.search(new AirportSearchCriteria(
                 q, status, countryCode, page, size, sortBy, direction));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','FLIGHT_MANAGER')") // role lain: 403
+    public AirportResponse update(@PathVariable UUID id,
+                                  @Valid @RequestBody UpdateAirportRequest request) {
+        return service.update(id, request);
+    }
+
+    @PatchMapping("/{id}/status")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','FLIGHT_MANAGER')") // role lain: 403
+    public AirportResponse changeStatus(@PathVariable UUID id,
+                                        @Valid @RequestBody ChangeAirportStatusRequest request) {
+        return service.changeStatus(id, request);
     }
 }

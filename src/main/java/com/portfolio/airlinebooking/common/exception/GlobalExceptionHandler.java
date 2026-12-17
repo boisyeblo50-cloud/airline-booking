@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
@@ -101,5 +102,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail body = createProblemDetail(ex, status,
                 "Parameter '" + ex.getPropertyName() + "' tidak valid", null, null, request);
         return handleExceptionInternal(ex, body, headers, status, request); // menambah timestamp
+    }
+
+    @ExceptionHandler(OptimisticLockingFailureException.class) // 409: dua penyunting bersamaan
+    public ProblemDetail handleOptimisticLock(OptimisticLockingFailureException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "Data sudah diubah pengguna lain. Muat ulang lalu coba lagi");
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
     }
 }
