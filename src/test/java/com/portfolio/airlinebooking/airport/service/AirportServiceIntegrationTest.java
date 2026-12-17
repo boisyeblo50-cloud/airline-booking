@@ -277,4 +277,37 @@ class AirportServiceIntegrationTest extends AbstractIntegrationTest {
 
         assertEquals(created.version(), same.version());
     }
+
+    // ---------- visibilitas ----------
+
+    @Test // peran terbatas hanya melihat ACTIVE; pengelola melihat dua-duanya
+    void nonManagerSeesOnlyActiveAirports() {
+        String marker = marker();
+        service.create(named(marker + "-A", AirportStatus.ACTIVE));
+        service.create(named(marker + "-B", AirportStatus.INACTIVE));
+
+        var restricted = service.search(find(marker, null, 0, 20, "name", "asc"), false);
+        var full = service.search(find(marker, null, 0, 20, "name", "asc"), true);
+
+        assertEquals(1, restricted.totalElements());
+        assertEquals(marker + "-A", restricted.content().get(0).name());
+        assertEquals(2, full.totalElements());
+    }
+
+    @Test
+    void nonManagerAskingForInactiveGetsEmptyPage() {
+        String marker = marker();
+        service.create(named(marker + "-B", AirportStatus.INACTIVE));
+
+        assertEquals(0, service.search(find(marker, AirportStatus.INACTIVE, 0, 20, "name", "asc"), false).totalElements());
+        assertEquals(1, service.search(find(marker, AirportStatus.INACTIVE, 0, 20, "name", "asc"), true).totalElements());
+    }
+
+    @Test
+    void nonManagerCannotGetInactiveAirportById() {
+        AirportResponse created = service.create(named(marker() + "-B", AirportStatus.INACTIVE));
+
+        assertThrows(ResourceNotFoundException.class, () -> service.getById(created.id(), false));
+        assertEquals(AirportStatus.INACTIVE, service.getById(created.id(), true).status());
+    }
 }

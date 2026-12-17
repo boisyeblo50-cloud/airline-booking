@@ -28,6 +28,13 @@ import com.portfolio.airlinebooking.airport.dto.UpdateAirportRequest;
 import org.mockito.junit.jupiter.MockitoExtension;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import com.portfolio.airlinebooking.airport.dto.ChangeAirportStatusRequest;
+
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+
 import java.util.List;
 import java.util.UUID;
 
@@ -59,7 +66,7 @@ class AirportControllerTest {
 
     @Test // service melempar not found
     void unknownAirportReturns404() throws Exception {
-        when(service.getById(any(UUID.class)))
+        when(service.getById(any(UUID.class), anyBoolean()))
                 .thenThrow(new ResourceNotFoundException("Bandara tidak ditemukan"));
 
         mockMvc.perform(get("/api/v1/airports/" + UUID.randomUUID()))
@@ -69,7 +76,7 @@ class AirportControllerTest {
 
     @Test
     void listReturnsPageStructure() throws Exception {
-        when(service.search(any(AirportSearchCriteria.class)))
+        when(service.search(any(AirportSearchCriteria.class), anyBoolean()))
                 .thenReturn(new PageResponse<AirportResponse>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/api/v1/airports"))
@@ -137,5 +144,27 @@ class AirportControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"INACTIVE\",\"version\":0}"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test // slice WebMvcTest tanpa identitas: pandangan paling terbatas
+    void listWithoutAuthenticationUsesRestrictedView() throws Exception {
+        when(service.search(any(AirportSearchCriteria.class), anyBoolean()))
+                .thenReturn(new PageResponse<AirportResponse>(List.of(), 0, 20, 0, 0));
+
+        mockMvc.perform(get("/api/v1/airports")).andExpect(status().isOk());
+
+        verify(service).search(any(AirportSearchCriteria.class), eq(false));
+    }
+
+    @Test // peran pengelola: pandangan penuh
+    void listForManagerUsesFullView() throws Exception {
+        when(service.search(any(AirportSearchCriteria.class), anyBoolean()))
+                .thenReturn(new PageResponse<AirportResponse>(List.of(), 0, 20, 0, 0));
+        var admin = new UsernamePasswordAuthenticationToken("admin", "n/a",
+                AuthorityUtils.createAuthorityList("ROLE_ADMIN"));
+
+        mockMvc.perform(get("/api/v1/airports").principal(admin)).andExpect(status().isOk());
+
+        verify(service).search(any(AirportSearchCriteria.class), eq(true));
     }
 }

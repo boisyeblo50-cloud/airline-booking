@@ -240,4 +240,47 @@ class AirportServiceTest {
 
         assertEquals(AirportStatus.ACTIVE, response.status());
     }
+
+    // ---------- visibilitas ----------
+
+    private Airport inactiveAirport() {
+        Airport airport = existing(null, 1L);
+        airport.changeStatus(AirportStatus.INACTIVE);
+        return airport;
+    }
+
+    @Test // peran terbatas: bandara INACTIVE dianggap tidak ada
+    void getByIdHidesInactiveFromNonManagers() {
+        UUID id = UUID.randomUUID();
+        when(repo.findById(id)).thenReturn(Optional.of(inactiveAirport()));
+
+        assertThrows(ResourceNotFoundException.class, () -> service.getById(id, false));
+    }
+
+    @Test
+    void getByIdShowsInactiveToManagers() {
+        UUID id = UUID.randomUUID();
+        when(repo.findById(id)).thenReturn(Optional.of(inactiveAirport()));
+
+        assertEquals(AirportStatus.INACTIVE, service.getById(id, true).status());
+    }
+
+    @Test
+    void getByIdShowsActiveToEveryone() {
+        UUID id = UUID.randomUUID();
+        when(repo.findById(id)).thenReturn(Optional.of(existing(null, 1L)));
+
+        assertEquals(AirportStatus.ACTIVE, service.getById(id, false).status());
+    }
+
+    @Test // meminta INACTIVE sebagai peran terbatas: kosong, dan database tidak ditanyai
+    void searchReturnsEmptyWhenNonManagerAsksForInactive() {
+        var criteria = new AirportSearchCriteria(null, AirportStatus.INACTIVE, null, 0, 20, "name", "asc");
+
+        var page = service.search(criteria, false);
+
+        assertEquals(0, page.totalElements());
+        assertTrue(page.content().isEmpty());
+        verify(repo, never()).findAll(any(Specification.class), any(Pageable.class));
+    }
 }
