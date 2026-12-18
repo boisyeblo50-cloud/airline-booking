@@ -13,6 +13,9 @@ import com.portfolio.airlinebooking.airline.entity.AirlineStatus;
 import com.portfolio.airlinebooking.airline.repository.AirlineRepository;
 import com.portfolio.airlinebooking.common.exception.ConflictException;
 
+import java.util.UUID;
+import com.portfolio.airlinebooking.common.exception.ResourceNotFoundException;
+
 @Service // tempat aturan bisnis
 public class AirlineService {
 
@@ -45,5 +48,20 @@ public class AirlineService {
             // Dua request bersamaan bisa lolos pemeriksaan di atas; UNIQUE di database menahannya
             throw new ConflictException("Kode IATA atau ICAO sudah terdaftar");
         }
+    }
+
+    @Transactional(readOnly = true) // tanpa pembatasan: untuk pemakaian internal
+    public AirlineResponse getById(UUID id) {
+        return getById(id, true);
+    }
+
+    @Transactional(readOnly = true)
+    public AirlineResponse getById(UUID id, boolean canSeeInactive) {
+        // Maskapai INACTIVE bagi peran terbatas diperlakukan seperti tidak ada (404),
+        // bukan 403, supaya keberadaannya tidak terbongkar.
+        return airlines.findById(id)
+                .filter(a -> canSeeInactive || a.getStatus() == AirlineStatus.ACTIVE)
+                .map(AirlineResponse::from)
+                .orElseThrow(() -> new ResourceNotFoundException("Maskapai tidak ditemukan"));
     }
 }
