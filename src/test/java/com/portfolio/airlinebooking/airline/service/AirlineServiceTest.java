@@ -18,6 +18,11 @@ import com.portfolio.airlinebooking.airline.entity.AirlineStatus;
 import com.portfolio.airlinebooking.airline.repository.AirlineRepository;
 import com.portfolio.airlinebooking.common.exception.ConflictException;
 
+import java.util.Optional;
+import java.util.UUID;
+
+import com.portfolio.airlinebooking.common.exception.ResourceNotFoundException;
+
 class AirlineServiceTest {
 
     private final AirlineRepository repo = mock(AirlineRepository.class);
@@ -65,5 +70,45 @@ class AirlineServiceTest {
         service.create(request("ga", null));
 
         verify(repo, never()).existsByIcaoCode(anyString());
+    }
+
+    // ---------- getById ----------
+
+    private Airline airline(AirlineStatus status) {
+        return new Airline("GA", "GIA", "Garuda Indonesia", "ID", status);
+    }
+
+    @Test
+    void getByIdReturnsMappedAirline() {
+        UUID id = UUID.randomUUID();
+        when(repo.findById(id)).thenReturn(Optional.of(airline(AirlineStatus.ACTIVE)));
+
+        var response = service.getById(id, false);
+
+        assertEquals("GA", response.iataCode());
+        assertEquals("Garuda Indonesia", response.name());
+    }
+
+    @Test
+    void getByIdThrowsWhenMissing() {
+        when(repo.findById(any(UUID.class))).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.getById(UUID.randomUUID(), true));
+    }
+
+    @Test // peran terbatas: maskapai INACTIVE dianggap tidak ada
+    void getByIdHidesInactiveFromNonManagers() {
+        UUID id = UUID.randomUUID();
+        when(repo.findById(id)).thenReturn(Optional.of(airline(AirlineStatus.INACTIVE)));
+
+        assertThrows(ResourceNotFoundException.class, () -> service.getById(id, false));
+    }
+
+    @Test
+    void getByIdShowsInactiveToManagers() {
+        UUID id = UUID.randomUUID();
+        when(repo.findById(id)).thenReturn(Optional.of(airline(AirlineStatus.INACTIVE)));
+
+        assertEquals(AirlineStatus.INACTIVE, service.getById(id, true).status());
     }
 }
