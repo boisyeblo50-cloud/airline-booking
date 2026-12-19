@@ -24,6 +24,9 @@ import com.portfolio.airlinebooking.common.exception.ConflictException;
 import com.portfolio.airlinebooking.common.exception.ResourceNotFoundException;
 import com.portfolio.airlinebooking.support.AbstractIntegrationTest;
 
+import java.util.List;
+import com.portfolio.airlinebooking.airline.dto.AirlineSearchCriteria;
+
 // Menguji maskapai terhadap PostgreSQL sungguhan.
 class AirlineServiceIntegrationTest extends AbstractIntegrationTest {
 
@@ -123,5 +126,111 @@ class AirlineServiceIntegrationTest extends AbstractIntegrationTest {
 
         assertThrows(ResourceNotFoundException.class, () -> service.getById(created.id(), false));
         assertEquals(AirlineStatus.INACTIVE, service.getById(created.id(), true).status());
+    }
+
+    // ---------- search ----------
+
+    // Penanda unik di nama maskapai supaya hasil pencarian tidak tercampur test lain
+    private static String marker() {
+        StringBuilder sb = new StringBuilder("Zq");
+        for (int i = 0; i < 8; i++) {
+            sb.append((char) ('A' + ThreadLocalRandom.current().nextInt(26)));
+        }
+        return sb.toString();
+    }
+
+    private CreateAirlineRequest named(String name, String countryCode, AirlineStatus status) {
+        return new CreateAirlineRequest(uniqueIata(), null, name, countryCode, status);
+    }
+
+    private AirlineSearchCriteria find(String q, AirlineStatus status, String countryCode,
+                                       int page, int size, String sortBy, String direction) {
+        return new AirlineSearchCriteria(q, status, countryCode, page, size, sortBy, direction);
+    }
+
+    @Test
+    void searchIsCaseInsensitive() {
+        String marker = marker();
+        service.create(named(marker + "-A", "ID", null));
+
+        assertEquals(1, service.search(find(marker.toLowerCase(), null, null, 0, 20, "name", "asc"), true).totalElements());
+        assertEquals(1, service.search(find(marker.toUpperCase(), null, null, 0, 20, "name", "asc"), true).totalElements());
+    }
+
+    @Test // % dan _ dianggap huruf biasa, bukan wildcard
+    void wildcardCharactersAreLiterals() {
+        service.create(named(marker() + "-A", "ID", null));
+
+        assertEquals(0, service.search(find("%", null, null, 0, 20, "name", "asc"), true).totalElements());
+        assertEquals(0, service.search(find("_", null, null, 0, 20, "name", "asc"), true).totalElements());
+    }
+
+    @Test
+    void filtersByStatus() {
+        String marker = marker();
+        service.create(named(marker + "-A", "ID", AirlineStatus.ACTIVE));
+        service.create(named(marker + "-B", "ID", AirlineStatus.INACTIVE));
+
+        var inactive = service.search(find(marker, AirlineStatus.INACTIVE, null, 0, 20, "name", "asc"), true);
+
+        assertEquals(1, inactive.totalElements());
+        assertEquals(marker + "-B", inactive.content().get(0).name());
+    }
+
+    @Test // kode negara huruf kecil dinormalkan
+    void filtersByCountry() {
+        String marker = marker();
+        service.create(named(marker + "-A", "ID", null));
+        service.create(named(marker + "-B", "SG", null));
+
+        var singapore = service.search(find(marker, null, "sg", 0, 20, "name", "asc"), true);
+
+        assertEquals(1, singapore.totalElements());
+        assertEquals(marker + "-B", singapore.content().get(0).name());
+    }
+
+    @Test
+    void sortsByNameDescending() {
+        String marker = marker();
+        service.create(named(marker + "-B", "ID", null));
+        service.create(named(marker + "-A", "ID", null));
+        service.create(named(marker + "-C", "ID", null));
+
+        var page = service.search(find(marker, null, null, 0, 20, "name", "desc"), true);
+
+        assertEquals(List.of(marker + "-C", marker + "-B", marker + "-A"),
+                page.content().stream().map(AirlineResponse::name).toList());
+    }
+
+    @Test
+    void paginatesResults() {
+        String marker = marker();
+        for (String suffix : List.of("-A", "-B", "-C")) {
+            service.create(named(marker + suffix, "ID", null));
+        }
+
+        var first = service.search(find(marker, null, null, 0, 2, "name", "asc"), true);
+        var second = service.search(find(marker, null, null, 1, 2, "name", "asc"), true);
+
+        assertEquals(3, first.totalElements());
+        assertEquals(2, first.totalPages());
+        assertEquals(2, first.content().size());
+        assertEquals(1, second.content().size());
+    }
+
+    @Test // peran terbatas hanya melihat ACTIVE; pengelola melihat dua-duanya
+    void nonManagerSeesOnlyActiveAirlines() {
+        String marker = marker();
+        service.create(named(marker + "-A", "ID", AirlineStatus.ACTIVE));
+        service.create(named(marker + "-B", "ID", AirlineStatus.INACTIVE));
+
+        var restricted = service.search(find(marker, null, null, 0, 20, "name", "asc"), false);
+        var full = service.search(find(marker, null, null, 0, 20, "name", "asc"), true);
+        var askingInactive = service.search(find(marker, AirlineStatus.INACTIVE, null, 0, 20, "name", "asc"), false);
+
+        assertEquals(1, restricted.totalElements());
+        assertEquals(marker + "-A", restricted.content().get(0).name());
+        assertEquals(2, full.totalElements());
+        assertEquals(0, askingInactive.totalElements());
     }
 }

@@ -29,8 +29,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
-
 import com.portfolio.airlinebooking.common.exception.ResourceNotFoundException;
+import java.util.List;
+import com.portfolio.airlinebooking.airline.dto.AirlineSearchCriteria;
+import com.portfolio.airlinebooking.common.dto.PageResponse;
 
 @WebMvcTest(AirlineController.class)
 class AirlineControllerTest {
@@ -109,5 +111,48 @@ class AirlineControllerTest {
                 .andExpect(status().isOk());
 
         verify(service).getById(any(UUID.class), eq(true));
+    }
+
+    // ---------- GET (daftar) ----------
+
+    @Test
+    void listReturnsPageStructure() throws Exception {
+        when(service.search(any(AirlineSearchCriteria.class), anyBoolean()))
+                .thenReturn(new PageResponse<AirlineResponse>(List.of(), 0, 20, 0, 0));
+
+        mockMvc.perform(get("/api/v1/airlines"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.content").isArray());
+    }
+
+    @Test // nilai "abc" tidak boleh dipantulkan
+    void invalidSizeReturnsGenericMessage() throws Exception {
+        mockMvc.perform(get("/api/v1/airlines").param("size", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Parameter 'size' tidak valid"));
+    }
+
+    @Test // slice WebMvcTest tanpa identitas: pandangan paling terbatas
+    void listWithoutAuthenticationUsesRestrictedView() throws Exception {
+        when(service.search(any(AirlineSearchCriteria.class), anyBoolean()))
+                .thenReturn(new PageResponse<AirlineResponse>(List.of(), 0, 20, 0, 0));
+
+        mockMvc.perform(get("/api/v1/airlines")).andExpect(status().isOk());
+
+        verify(service).search(any(AirlineSearchCriteria.class), eq(false));
+    }
+
+    @Test // peran pengelola: pandangan penuh
+    void listForManagerUsesFullView() throws Exception {
+        when(service.search(any(AirlineSearchCriteria.class), anyBoolean()))
+                .thenReturn(new PageResponse<AirlineResponse>(List.of(), 0, 20, 0, 0));
+        var admin = new UsernamePasswordAuthenticationToken("admin", "n/a",
+                AuthorityUtils.createAuthorityList("ROLE_ADMIN"));
+
+        mockMvc.perform(get("/api/v1/airlines").principal(admin)).andExpect(status().isOk());
+
+        verify(service).search(any(AirlineSearchCriteria.class), eq(true));
     }
 }
